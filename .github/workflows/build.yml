@@ -1,0 +1,115 @@
+name: Build AlgoMentor
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.35.7'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Générer le projet Android
+        run: |
+          flutter create --platforms=android --org cd.perso --project-name algomentor .
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application android:allowBackup="false"#' $M
+          sed -i 's#android:label="algomentor"#android:label="AlgoMentor"#' $M
+          grep -q android.permission.INTERNET $M
+          cp -r branding/android/res/. android/app/src/main/res/
+      - name: Clé de signature stable (facultative)
+        env:
+          KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            mkdir -p ~/.android
+            echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+          fi
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - run: cp build/app/outputs/flutter-apk/app-release.apk AlgoMentor.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlgoMentor-Android
+          path: AlgoMentor.apk
+          if-no-files-found: error
+
+  windows:
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Générer le projet Windows
+        shell: bash
+        run: |
+          flutter create --platforms=windows --org cd.perso --project-name algomentor .
+          sed -i 's/L"algomentor"/L"AlgoMentor"/' windows/runner/main.cpp
+          cp branding/windows/app_icon.ico windows/runner/resources/app_icon.ico
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Préparer le dossier portable
+        shell: pwsh
+        run: |
+          $out = "build/windows/x64/runner/Release"
+          foreach ($dll in "msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll") {
+            Copy-Item "C:\Windows\System32\$dll" $out
+          }
+          Compress-Archive -Path "$out/*" -DestinationPath AlgoMentor-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlgoMentor-Windows
+          path: AlgoMentor-Windows.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            AlgoMentor.apk
+            AlgoMentor-Windows.zip
+          fail_on_unmatched_files: true
