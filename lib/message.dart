@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -31,6 +33,29 @@ List<({bool code, String lang, String text})> splitBlocks(String source) {
   return out;
 }
 
+/// Sépare les tableaux Markdown du reste du texte.
+List<({bool table, String text})> splitTables(String src) {
+  final out = <({bool table, String text})>[];
+  final buf = <String>[];
+  var table = false;
+  void flush() {
+    final t = buf.join('\n');
+    if (t.trim().isNotEmpty) out.add((table: table, text: t));
+    buf.clear();
+  }
+
+  for (final line in src.split('\n')) {
+    final row = line.trim().startsWith('|');
+    if (row != table) {
+      flush();
+      table = row;
+    }
+    buf.add(line);
+  }
+  flush();
+  return out;
+}
+
 /// Texte sans symboles Markdown pour la lecture à voix haute.
 String speakable(String source) => splitBlocks(source)
     .map((b) => b.code ? 'Voir le code à l\'écran.' : b.text)
@@ -56,9 +81,64 @@ class Answer extends StatelessWidget {
             if (b.code)
               _code(context, b.lang, b.text)
             else
-              MarkdownBody(data: b.text, selectable: true),
+              for (final s in splitTables(b.text))
+                if (s.table)
+                  _table(s.text)
+                else
+                  MarkdownBody(data: s.text, selectable: true),
         ],
       );
+
+  Widget _table(String text) {
+    final rows = <List<String>>[];
+    for (final line in text.split('\n')) {
+      var t = line.trim();
+      if (t.startsWith('|')) t = t.substring(1);
+      if (t.endsWith('|')) t = t.substring(0, t.length - 1);
+      final cells = [
+        for (final c in t.split('|'))
+          c.trim().replaceAll('**', '').replaceAll('`', ''),
+      ];
+      if (cells.every((c) => RegExp(r'^:?-+:?$').hasMatch(c))) continue;
+      rows.add(cells);
+    }
+    if (rows.isEmpty) return const SizedBox();
+    final n = rows.fold<int>(0, (m, r) => r.length > m ? r.length : m);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          border: TableBorder.all(
+              color: C.outline, borderRadius: BorderRadius.circular(8)),
+          children: [
+            for (var i = 0; i < rows.length; i++)
+              TableRow(
+                decoration:
+                    i == 0 ? BoxDecoration(color: C.container) : null,
+                children: [
+                  for (var j = 0; j < n; j++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 320),
+                        child: SelectableText(
+                            j < rows[i].length ? rows[i][j] : '',
+                            style: TextStyle(
+                                fontWeight: i == 0
+                                    ? FontWeight.w700
+                                    : FontWeight.w400)),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _code(BuildContext context, String lang, String code) => Container(
         margin: const EdgeInsets.symmetric(vertical: 8),
@@ -93,6 +173,7 @@ class Answer extends StatelessWidget {
       );
 }
 
+/// Indicateur sobre : étincelle qui tourne et texte qui brille.
 class Typing extends StatefulWidget {
   const Typing({super.key});
   @override
@@ -100,12 +181,28 @@ class Typing extends StatefulWidget {
 }
 
 class _TypingState extends State<Typing> with SingleTickerProviderStateMixin {
+  static const phrases = [
+    'Réflexion…',
+    'Recherche dans ton cours…',
+    'Rédaction de la réponse…',
+  ];
   late final anim = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 900))
+      vsync: this, duration: const Duration(milliseconds: 1600))
     ..repeat();
+  late final Timer timer = Timer.periodic(const Duration(seconds: 4), (_) {
+    if (mounted) setState(() => step++);
+  });
+  int step = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    timer; // démarre le minuteur
+  }
 
   @override
   void dispose() {
+    timer.cancel();
     anim.dispose();
     super.dispose();
   }
@@ -113,20 +210,32 @@ class _TypingState extends State<Typing> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: anim,
-        builder: (_, __) => Row(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < 3; i++)
-            Transform.translate(
-              offset: Offset(
-                  0,
-                  ((anim.value - i * 0.2) % 1) < 0.4 ? -5 : 0),
-              child: Container(
-                width: 8,
-                height: 8,
-                margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
-                decoration: BoxDecoration(
-                    color: C.primary, shape: BoxShape.circle),
+        builder: (_, __) {
+          final v = anim.value * 1.6 - 0.3;
+          double clamp(double x) => x < 0 ? 0 : (x > 1 ? 1 : x);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Transform.rotate(
+                angle: anim.value * 6.2832,
+                child: Icon(Icons.auto_awesome, size: 18, color: C.primary),
               ),
-            ),
-        ]),
+              const SizedBox(width: 10),
+              ShaderMask(
+                blendMode: BlendMode.srcIn,
+                shaderCallback: (r) => LinearGradient(
+                  colors: [
+                    C.text2.withValues(alpha: 0.35),
+                    C.text,
+                    C.text2.withValues(alpha: 0.35),
+                  ],
+                  stops: [clamp(v - 0.3), clamp(v), clamp(v + 0.3)],
+                ).createShader(r),
+                child: Text(phrases[step % phrases.length],
+                    style: const TextStyle(fontSize: 15)),
+              ),
+            ]),
+          );
+        },
       );
 }

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +13,8 @@ import 'package:image_picker/image_picker.dart';
 import 'agent.dart';
 import 'badge.dart';
 import 'cours.dart';
+import 'editor.dart';
+import 'lecons.dart';
 import 'message.dart';
 import 'preferences.dart';
 import 'settings.dart';
@@ -51,7 +55,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Settings? settings;
   http.Client? client;
   String? error;
-  String? photo;
+  List<String> photos = [];
   Map<String, String>? speaking;
   int speech = 0;
   bool get busy => client != null;
@@ -134,7 +138,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() {
       chat_ = c;
       error = null;
-      photo = null;
+      photos = [];
     });
     store.current = c?.id;
     store.draft = input.text;
@@ -144,8 +148,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _send([String? preset]) async {
     var text = (preset ?? input.text).trim();
-    final image = preset == null ? photo : null;
-    if (text.isEmpty && image != null) text = 'Corrige cet exercice.';
+    final images = preset == null ? List<String>.of(photos) : <String>[];
+    if (text.isEmpty && images.isNotEmpty) text = 'Corrige cet exercice.';
     if (text.isEmpty || busy) return;
     // Réservé avant tout "await" pour éviter un double envoi.
     final c = http.Client();
@@ -176,9 +180,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         current!.messages.add({
           'role': 'user',
           'content': text,
-          if (image != null) 'image': image,
+          if (images.isNotEmpty) 'image': jsonEncode(images),
         });
-        if (image != null) photo = null;
+        photos = [];
       });
       final all = current.messages;
       final recent =
@@ -211,10 +215,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             'content': i == last
                 ? [
                     {'type': 'text', 'text': recent[i]['content']},
-                    {
-                      'type': 'image_url',
-                      'image_url': {'url': recent[i]['image']},
-                    },
+                    for (final u in jsonDecode(recent[i]['image']!) as List)
+                      {
+                        'type': 'image_url',
+                        'image_url': {'url': u},
+                      },
                   ]
                 : recent[i]['content'],
           },
@@ -255,7 +260,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _retry() {
     if (busy || messages.isEmpty || messages.last['role'] != 'user') return;
     final last = messages.removeLast();
-    photo = last['image'];
+    photos = last['image'] == null
+        ? []
+        : (jsonDecode(last['image']!) as List).cast<String>();
     input.text = last['content']!;
     _send();
   }
@@ -299,19 +306,38 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _pick(ImageSource source) async {
+    if (photos.length >= 8) {
+      setState(() => error = 'Maximum 8 images par message.');
+      return;
+    }
     try {
-      final file = await ImagePicker()
-          .pickImage(source: source, maxWidth: 1600, imageQuality: 80);
-      if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (!mounted) return;
-      if (bytes.length > 4 * 1024 * 1024) {
-        setState(() => error = 'Image trop lourde (4 Mo maximum).');
-        return;
+      final picker = ImagePicker();
+      final List<XFile> files;
+      if (source == ImageSource.camera) {
+        final f = await picker.pickImage(
+            source: source, maxWidth: 1600, imageQuality: 80);
+        files = f == null ? [] : [f];
+      } else {
+        files = await picker.pickMultiImage(maxWidth: 1600, imageQuality: 80);
       }
-      final type = file.name.toLowerCase().endsWith('.png') ? 'png' : 'jpeg';
-      setState(
-          () => photo = 'data:image/$type;base64,${base64Encode(bytes)}');
+      var skipped = 0;
+      for (final f in files) {
+        if (photos.length >= 8) {
+          skipped++;
+          continue;
+        }
+        final bytes = await f.readAsBytes();
+        if (bytes.length > 4 * 1024 * 1024) {
+          skipped++;
+          continue;
+        }
+        final type = f.name.toLowerCase().endsWith('.png') ? 'png' : 'jpeg';
+        photos.add('data:image/$type;base64,${base64Encode(bytes)}');
+      }
+      if (!mounted) return;
+      setState(() => error = skipped > 0
+          ? '$skipped image(s) ignorée(s) : 8 maximum, 4 Mo chacune.'
+          : null);
     } catch (e) {
       if (mounted) setState(() => error = 'Photo impossible : $e');
     }
@@ -456,12 +482,78 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
       );
 
+  void _msg(String m) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(m)));
+
+  Future<String?> _password(String title) {
+    var v = '';
+    return showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          obscureText: true,
+          autofocus: true,
+          onChanged: (x) => v = x,
+          decoration: const InputDecoration(labelText: 'Mot de passe'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
+          TextButton(
+              onPressed: () => Navigator.pop(c, v),
+              child: const Text('Continuer')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _export() async {
+    final pw = await _password('Protège ta sauvegarde');
+    if (pw == null) return;
+    if (pw.length < 6) return _msg('6 caractères minimum.');
+    try {
+      _msg('Préparation… cela peut prendre quelques secondes.');
+      final data = Uint8List.fromList(await store.export(pw));
+      final path = await FilePicker.platform.saveFile(
+          dialogTitle: 'Enregistrer la sauvegarde',
+          fileName: 'AlgoMentor.algobak',
+          bytes: data);
+      final mobile = defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS;
+      if (path != null && !mobile) await File(path).writeAsBytes(data);
+      if (path != null) _msg('Sauvegarde enregistrée.');
+    } catch (e) {
+      _msg('Export impossible : $e');
+    }
+  }
+
+  Future<void> _import() async {
+    try {
+      final r = await FilePicker.platform.pickFiles(withData: true);
+      final bytes = r?.files.single.bytes;
+      if (bytes == null) return;
+      final pw = await _password('Mot de passe de la sauvegarde');
+      if (pw == null || !mounted) return;
+      _msg('Lecture… cela peut prendre quelques secondes.');
+      final n = await store.importData(bytes, pw);
+      if (mounted) setState(() {});
+      _msg('$n conversation(s) ajoutée(s).');
+    } on FormatException {
+      _msg('Ce fichier n\'est pas une sauvegarde AlgoMentor.');
+    } catch (_) {
+      _msg('Mot de passe incorrect ou fichier abîmé.');
+    }
+  }
+
   Future<void> _preferences() async {
     await Navigator.push(
         context,
         MaterialPageRoute<void>(
             builder: (_) => PreferencesScreen(
                 memories: _memories,
+                exportData: _export,
+                importData: _import,
                 deleteAll: () async {
                   _open(null);
                   setState(() => store.chats.clear());
@@ -488,6 +580,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           onTap: () {
             close();
             _open(null);
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.school_outlined),
+          title: const Text('Leçons'),
+          onTap: () {
+            close();
+            Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                    builder: (_) =>
+                        LessonsScreen(store: store, cours: widget.cours)));
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.code),
+          title: const Text('Éditeur d\'algorithmes'),
+          onTap: () {
+            close();
+            Navigator.push(context,
+                MaterialPageRoute<void>(builder: (_) => const EditorScreen()));
           },
         ),
         ListTile(
@@ -601,7 +714,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (m['image'] != null) _thumb(m['image']!, 180),
+                  if (m['image'] != null)
+                    Wrap(spacing: 6, children: [
+                      for (final u in jsonDecode(m['image']!) as List)
+                        _thumb(u as String, 120),
+                    ]),
                   Text(text),
                 ]),
           ),
@@ -643,14 +760,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (photo != null)
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            Padding(
-                padding: const EdgeInsets.only(top: 8, left: 8),
-                child: _thumb(photo!, 80)),
-            _small(Icons.close, 'Retirer la photo',
-                () => setState(() => photo = null)),
-          ]),
+        if (photos.isNotEmpty)
+          SizedBox(
+            height: 96,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+              children: [
+                for (var i = 0; i < photos.length; i++)
+                  Stack(children: [
+                    _thumb(photos[i], 80),
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: GestureDetector(
+                        onTap: () => setState(() => photos.removeAt(i)),
+                        child: const CircleAvatar(
+                            radius: 10,
+                            backgroundColor: Colors.black54,
+                            child: Icon(Icons.close,
+                                size: 12, color: Colors.white)),
+                      ),
+                    ),
+                  ]),
+              ],
+            ),
+          ),
         TextField(
           controller: input,
           minLines: 1,

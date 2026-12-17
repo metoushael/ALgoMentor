@@ -5,9 +5,14 @@ import 'theme.dart';
 
 class PreferencesScreen extends StatelessWidget {
   const PreferencesScreen(
-      {super.key, required this.memories, required this.deleteAll});
+      {super.key,
+      required this.memories,
+      required this.deleteAll,
+      required this.exportData,
+      required this.importData});
   final VoidCallback memories;
   final Future<void> Function() deleteAll;
+  final Future<void> Function() exportData, importData;
 
   Future<void> _set(Prefs p) async {
     prefs.value = p;
@@ -93,6 +98,17 @@ class PreferencesScreen extends StatelessWidget {
                   leading: const Icon(Icons.psychology_outlined),
                   title: const Text('Mémoire'),
                   onTap: memories,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.upload_file_outlined),
+                  title: const Text('Exporter mes données'),
+                  subtitle: const Text('Fichier chiffré, à ouvrir sur un autre appareil'),
+                  onTap: exportData,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.download_outlined),
+                  title: const Text('Importer une sauvegarde'),
+                  onTap: importData,
                 ),
                 ListTile(
                   leading: const Icon(Icons.delete_outline),

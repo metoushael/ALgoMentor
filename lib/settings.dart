@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'theme.dart';
 
 import 'agent.dart';
 import 'badge.dart';
+import 'openrouter.dart';
 
 const providers = {
   'Gemini': 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -138,6 +140,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: ListView(padding: const EdgeInsets.all(20), children: [
+              Card(
+                color: C.card,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18)),
+                child: ListTile(
+                  leading: const ProviderBadge('OpenRouter'),
+                  title: const Text('Configuration automatique'),
+                  subtitle: const Text('Connecte-toi à OpenRouter : clé et '
+                      'modèle gratuit réglés pour toi.'),
+                  onTap: () async {
+                    final ok = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const OpenRouterConnect()));
+                    if (ok == true) await _load('OpenRouter');
+                  },
+                ),
+              ),
+              const SizedBox(height: 16),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final name in providers.keys)
                   ChoiceChip(

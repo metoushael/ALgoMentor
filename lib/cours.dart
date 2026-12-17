@@ -42,6 +42,15 @@ class Cours {
     ]);
   }
 
+  /// Pages d'un chapitre, de [from] à [to] (limitées en taille).
+  String range(String src, int from, int to) {
+    final text = pages
+        .where((p) => p.src == src && p.page >= from && p.page <= to)
+        .map((p) => '[${p.src}, p. ${p.page}]\n${p.text}')
+        .join('\n\n');
+    return text.length > 12000 ? text.substring(0, 12000) : text;
+  }
+
   /// Les pages les plus proches de la question (score TF-IDF simple).
   String search(String query, {int limit = 10}) {
     final q = tokens(query).toSet();

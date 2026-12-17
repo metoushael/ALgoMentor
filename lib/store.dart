@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
@@ -36,6 +37,8 @@ class Store {
   final chats = <Chat>[];
   final memories = <String>[];
   // Pour reprendre là où l'on s'était arrêté.
+  final scores = <String, int>{};
+  final lessonChats = <String, Chat>{};
   String? current;
   String draft = '';
   final _aes = AesGcm.with256bits();
@@ -67,6 +70,9 @@ class Store {
         memories.addAll((j['memories'] as List).cast<String>());
         current = j['current'] as String?;
         draft = j['draft'] as String? ?? '';
+        (j['scores'] as Map?)?.forEach((k, v) => scores[k as String] = (v as num).toInt());
+        (j['lessons'] as Map?)?.forEach((k, v) => lessonChats[k as String] =
+            Chat.fromJson(Map<String, dynamic>.from(v as Map)));
       } catch (_) {
         // Fichier illisible : on le met de côté au lieu de l'écraser.
         await _file.rename('${_file.path}.illisible');
@@ -92,6 +98,58 @@ class Store {
     await p.remove('chat');
   }
 
+  /// Sauvegarde chiffrée par mot de passe (sans les clés API).
+  Future<List<int>> export(String password) async {
+    final salt = List<int>.generate(16, (_) => Random.secure().nextInt(256));
+    final key = await _derive(password, salt);
+    final data = jsonEncode({
+      'chats': [for (final c in chats) c.toJson()],
+      'memories': memories,
+      'scores': scores,
+      'lessons': {for (final e in lessonChats.entries) e.key: e.value.toJson()},
+    });
+    final box = await _aes.encrypt(utf8.encode(data), secretKey: key);
+    return [...utf8.encode('ALGO1'), ...salt, ...box.concatenation()];
+  }
+
+  /// Ajoute les conversations d'une sauvegarde. Retourne le nombre ajouté.
+  Future<int> importData(List<int> bytes, String password) async {
+    if (bytes.length < 50 ||
+        utf8.decode(bytes.sublist(0, 5), allowMalformed: true) != 'ALGO1') {
+      throw const FormatException('Fichier non reconnu.');
+    }
+    final key = await _derive(password, bytes.sublist(5, 21));
+    final box = SecretBox.fromConcatenation(bytes.sublist(21),
+        nonceLength: 12, macLength: 16);
+    final j = jsonDecode(utf8.decode(await _aes.decrypt(box, secretKey: key)))
+        as Map<String, dynamic>;
+    var added = 0;
+    for (final c in j['chats'] as List) {
+      final chat = Chat.fromJson(c as Map<String, dynamic>);
+      if (!chats.any((x) => x.id == chat.id)) {
+        chats.add(chat);
+        added++;
+      }
+    }
+    for (final m in (j['memories'] as List).cast<String>()) {
+      if (!memories.contains(m)) memories.add(m);
+    }
+    (j['scores'] as Map?)?.forEach((k, v) {
+      final n = (v as num).toInt();
+      if (n > (scores[k as String] ?? -1)) scores[k] = n;
+    });
+    (j['lessons'] as Map?)?.forEach((k, v) => lessonChats.putIfAbsent(
+        k as String, () => Chat.fromJson(Map<String, dynamic>.from(v as Map))));
+    await save();
+    return added;
+  }
+
+  Future<SecretKey> _derive(String password, List<int> salt) => Pbkdf2(
+        macAlgorithm: Hmac.sha256(),
+        iterations: 100000,
+        bits: 256,
+      ).deriveKeyFromPassword(password: password, nonce: salt);
+
   /// Les écritures se font une par une, via un fichier temporaire.
   Future<void> save() {
     final data = jsonEncode({
@@ -99,6 +157,8 @@ class Store {
       'memories': memories,
       'current': current,
       'draft': draft,
+      'scores': scores,
+      'lessons': {for (final e in lessonChats.entries) e.key: e.value.toJson()},
     });
     return _queue = _queue.catchError((_) {}).then((_) async {
       final box = await _aes.encrypt(utf8.encode(data), secretKey: _key);
