@@ -3,11 +3,18 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'agent.dart';
+import 'badge.dart';
 
 const providers = {
   'Gemini': 'https://generativelanguage.googleapis.com/v1beta/openai',
   'Claude': 'https://api.anthropic.com/v1',
   'ChatGPT': 'https://api.openai.com/v1',
+  'Groq': 'https://api.groq.com/openai/v1',
+  'xAI': 'https://api.x.ai/v1',
+  'Meta': 'https://api.meta.ai/v1',
+  'DeepSeek': 'https://api.deepseek.com',
+  'Mistral': 'https://api.mistral.ai/v1',
+  'OpenRouter': 'https://openrouter.ai/api/v1',
   'Autre': '',
 };
 
@@ -134,6 +141,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final name in providers.keys)
                   ChoiceChip(
+                    showCheckmark: false,
+                    avatar: ProviderBadge(name, size: 22),
                     label: Text(name),
                     selected: provider == name,
                     onSelected: (_) => _load(name),

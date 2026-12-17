@@ -48,6 +48,8 @@ jobs:
           sed -i 's#android:label="algomentor"#android:label="AlgoMentor"#' $M
           grep -q android.permission.INTERNET $M
           cp -r branding/android/res/. android/app/src/main/res/
+          sed -i 's#<queries>#<queries>\n        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>#' $M
+          grep -q TTS_SERVICE $M
       - name: Clé de signature stable (facultative)
         env:
           KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}

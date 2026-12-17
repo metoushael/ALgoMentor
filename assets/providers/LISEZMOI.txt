@@ -1,0 +1,4 @@
+Pour afficher le logo officiel d'un fournisseur, place ici un PNG carré pris dans son kit
+de marque, avec ce nom : gemini.png, claude.png, chatgpt.png, groq.png, xai.png,
+meta.png, deepseek.png, mistral.png, openrouter.png
+Sans fichier, l'application affiche une pastille colorée avec l'initiale.

@@ -39,3 +39,10 @@ Copie le résultat dans le secret GitHub `DEBUG_KEYSTORE_BASE64`.
 - L'agent n'est pas ré-entraîné : il reçoit des consignes et les pages du cours proches de ta question.
 - La restriction à l'algorithmique repose sur ces consignes ; elle n'est pas infaillible.
 - Il peut se tromper : vérifie avec ton cours.
+
+## Données et sécurité
+- Conversations et mémoires : fichier chiffré AES-256-GCM sur l'appareil, clé dans le coffre du système.
+- Clés API : coffre du système.
+- Tes messages, photos et mémoires sont envoyés au fournisseur d'IA choisi pour obtenir la réponse.
+- Désinstaller l'application efface ces données.
+- Lecture à voix haute : une voix française doit être installée sur l'appareil.

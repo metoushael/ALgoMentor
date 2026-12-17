@@ -88,16 +88,23 @@ Stream<String> chat(
 ) async* {
   final request = http.Request('POST', _uri(s.baseUrl, 'chat/completions'))
     ..headers.addAll(_headers(s))
-    ..body = jsonEncode(
-        {'model': s.model, 'messages': messages, 'stream': true});
+    ..body = jsonEncode({
+      'model': s.model,
+      'messages': messages,
+      'stream': true,
+      // Gemini réfléchit moins longtemps : réponse plus rapide.
+      if (s.baseUrl.contains('generativelanguage') &&
+          s.model.startsWith('gemini-3'))
+        'reasoning_effort': 'low',
+    });
   final response =
-      await client.send(request).timeout(const Duration(seconds: 60));
+      await client.send(request).timeout(const Duration(seconds: 180));
   if (response.statusCode != 200) {
     final body = await response.stream.bytesToString();
     throw ApiException(_explain(response.statusCode, body));
   }
   final lines = response.stream
-      .timeout(const Duration(seconds: 90))
+      .timeout(const Duration(seconds: 180))
       .transform(utf8.decoder)
       .transform(const LineSplitter());
   await for (final line in lines) {

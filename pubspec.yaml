@@ -13,6 +13,9 @@ dependencies:
   google_fonts: ^6.2.1
   flutter_markdown: ^0.7.4
   image_picker: ^1.1.2
+  cryptography: ^2.7.0
+  path_provider: ^2.1.4
+  flutter_tts: ^4.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -22,3 +25,4 @@ flutter:
   assets:
     - assets/cours.json
     - assets/logo.png
+    - assets/providers/
