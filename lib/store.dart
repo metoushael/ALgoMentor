@@ -35,6 +35,9 @@ class Chat {
 class Store {
   final chats = <Chat>[];
   final memories = <String>[];
+  // Pour reprendre là où l'on s'était arrêté.
+  String? current;
+  String draft = '';
   final _aes = AesGcm.with256bits();
   late SecretKey _key;
   late File _file;
@@ -62,6 +65,8 @@ class Store {
             Chat.fromJson(c as Map<String, dynamic>),
         ]);
         memories.addAll((j['memories'] as List).cast<String>());
+        current = j['current'] as String?;
+        draft = j['draft'] as String? ?? '';
       } catch (_) {
         // Fichier illisible : on le met de côté au lieu de l'écraser.
         await _file.rename('${_file.path}.illisible');
@@ -92,6 +97,8 @@ class Store {
     final data = jsonEncode({
       'chats': [for (final c in chats) c.toJson()],
       'memories': memories,
+      'current': current,
+      'draft': draft,
     });
     return _queue = _queue.catchError((_) {}).then((_) async {
       final box = await _aes.encrypt(utf8.encode(data), secretKey: _key);

@@ -45,4 +45,5 @@ Copie le résultat dans le secret GitHub `DEBUG_KEYSTORE_BASE64`.
 - Clés API : coffre du système.
 - Tes messages, photos et mémoires sont envoyés au fournisseur d'IA choisi pour obtenir la réponse.
 - Désinstaller l'application efface ces données.
+- Les icônes des fournisseurs sont téléchargées une fois via le service d'icônes de Google.
 - Lecture à voix haute : une voix française doit être installée sur l'appareil.

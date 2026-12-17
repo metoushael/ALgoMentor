@@ -5,13 +5,62 @@ import 'cours.dart';
 import 'store.dart';
 import 'theme.dart';
 
-void main() {
-  runApp(MaterialApp(
-    title: 'AlgoMentor',
-    debugShowCheckedModeBanner: false,
-    theme: buildTheme(),
-    home: const Splash(),
-  ));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    prefs.value = await Prefs.load();
+  } catch (_) {}
+  runApp(const App());
+}
+
+class App extends StatefulWidget {
+  const App({super.key});
+  @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Prefs>(
+        valueListenable: prefs,
+        builder: (_, p, __) {
+          C.dark = p.mode == 'Sombre' ||
+              (p.mode == 'Système' &&
+                  WidgetsBinding
+                          .instance.platformDispatcher.platformBrightness ==
+                      Brightness.dark);
+          return MaterialApp(
+            title: 'AlgoMentor',
+            debugShowCheckedModeBanner: false,
+            theme: buildTheme(),
+            builder: (context, child) {
+              final media = MediaQuery.of(context);
+              return MediaQuery(
+                data: media.copyWith(
+                    textScaler: TextScaler.linear(
+                        media.textScaler.scale(1) * p.scale)),
+                child: child!,
+              );
+            },
+            home: const Splash(),
+          );
+        },
+      );
 }
 
 class Splash extends StatefulWidget {
@@ -32,7 +81,7 @@ class _SplashState extends State<Splash> {
   Future<void> _start() async {
     setState(() => error = null);
     try {
-      final minimum = Future<void>.delayed(const Duration(milliseconds: 1600));
+      final minimum = Future<void>.delayed(const Duration(milliseconds: 900));
       final cours = await Cours.load();
       final store = Store();
       await store.load();
@@ -72,7 +121,7 @@ class _SplashState extends State<Splash> {
                     style: TextStyle(color: Colors.white, fontSize: 16)),
                 const SizedBox(height: 24),
                 if (error == null)
-                  const SizedBox(
+                  SizedBox(
                       width: 120,
                       child: LinearProgressIndicator(color: C.amber))
                 else ...[

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +12,7 @@ import 'agent.dart';
 import 'badge.dart';
 import 'cours.dart';
 import 'message.dart';
+import 'preferences.dart';
 import 'settings.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -39,10 +41,11 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final input = TextEditingController();
   final scroll = ScrollController();
   final tts = FlutterTts();
+  final scaffold = GlobalKey<ScaffoldState>();
   Store get store => widget.store;
   Chat? chat_;
   Settings? settings;
@@ -57,17 +60,49 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    for (final c in store.chats) {
+      if (c.id == store.current) chat_ = c;
+    }
+    input.text = store.draft;
+    if (messages.isNotEmpty && messages.last['role'] == 'user') {
+      error = 'La réponse précédente a été interrompue.';
+    }
     _refresh();
+    _down();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      store.current = chat_?.id;
+      store.draft = input.text;
+      _save();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     client?.close();
     speech++;
     tts.stop();
     input.dispose();
     scroll.dispose();
     super.dispose();
+  }
+
+  /// Retour Android : fermer le menu, sinon passer en arrière-plan.
+  Future<void> _back() async {
+    if (scaffold.currentState?.isDrawerOpen ?? false) {
+      scaffold.currentState!.closeDrawer();
+      return;
+    }
+    try {
+      await const MethodChannel('algomentor/app').invokeMethod('background');
+    } catch (_) {
+      await SystemNavigator.pop();
+    }
   }
 
   Future<void> _refresh() async {
@@ -101,6 +136,9 @@ class _ChatScreenState extends State<ChatScreen> {
       error = null;
       photo = null;
     });
+    store.current = c?.id;
+    store.draft = input.text;
+    _save();
     _down();
   }
 
@@ -132,6 +170,8 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       current = chat_!;
       input.clear();
+      store.current = current.id;
+      store.draft = '';
       setState(() {
         current!.messages.add({
           'role': 'user',
@@ -179,8 +219,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 : recent[i]['content'],
           },
       ];
+      final since = Stopwatch()..start();
       await for (final part in chat(c, s, request)) {
         if (!mounted || client != c) break;
+        // Sauvegarde régulière : rien n'est perdu si le système ferme l'appli.
+        if (since.elapsed.inSeconds >= 2) {
+          since.reset();
+          unawaited(_save());
+        }
         setState(() => answer['content'] = answer['content']! + part);
         _down();
       }
@@ -233,6 +279,7 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => speaking = m);
     try {
       await tts.setLanguage('fr-FR');
+      await tts.setSpeechRate(prefs.value.rate);
       await tts.awaitSpeakCompletion(true);
       var text = speakable(m['content']!);
       // Le moteur vocal limite la longueur : on lit par morceaux.
@@ -409,6 +456,20 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       );
 
+  Future<void> _preferences() async {
+    await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => PreferencesScreen(
+                memories: _memories,
+                deleteAll: () async {
+                  _open(null);
+                  setState(() => store.chats.clear());
+                  await _save();
+                })));
+    await _refresh();
+  }
+
   Widget _menu(bool drawer) {
     void close() {
       if (drawer) Navigator.pop(context);
@@ -476,7 +537,7 @@ class _ChatScreenState extends State<ChatScreen> {
           title: const Text('Réglages'),
           onTap: () {
             close();
-            _openSettings();
+            _preferences();
           },
         ),
       ]),
@@ -637,7 +698,7 @@ class _ChatScreenState extends State<ChatScreen> {
           IconButton(
             tooltip: busy ? 'Arrêter' : 'Envoyer',
             style: IconButton.styleFrom(
-                backgroundColor: C.text, foregroundColor: Colors.white),
+                backgroundColor: C.text, foregroundColor: C.bg),
             onPressed: busy ? _stop : () => _send(),
             icon: Icon(busy ? Icons.stop : Icons.arrow_upward),
           ),
@@ -648,6 +709,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context); // reconstruit l'écran quand le thème change
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final body = Center(
       child: ConstrainedBox(
@@ -685,7 +747,8 @@ class _ChatScreenState extends State<ChatScreen> {
         ]),
       ),
     );
-    return Scaffold(
+    final page = Scaffold(
+      key: scaffold,
       appBar: AppBar(
         title: Text(chat_?.title ?? 'AlgoMentor',
             maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -705,6 +768,13 @@ class _ChatScreenState extends State<ChatScreen> {
               ])
             : body,
       ),
+    );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: page,
     );
   }
 }

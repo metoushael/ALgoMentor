@@ -71,11 +71,13 @@ class Answer extends StatelessWidget {
             const SizedBox(width: 16),
             Expanded(
                 child: Text(lang.isEmpty ? 'algorithme' : lang,
-                    style: const TextStyle(color: C.outline, fontSize: 12))),
+                    style: const TextStyle(
+                        color: Color(0xFFD4C4AE), fontSize: 12))),
             TextButton.icon(
               onPressed: () => copy(context, code),
-              icon: const Icon(Icons.copy, size: 16, color: C.outline),
-              label: const Text('Copier', style: TextStyle(color: C.outline)),
+              icon: const Icon(Icons.copy, size: 16, color: Color(0xFFD4C4AE)),
+              label: const Text('Copier',
+                  style: TextStyle(color: Color(0xFFD4C4AE))),
             ),
           ]),
           SingleChildScrollView(
@@ -121,7 +123,7 @@ class _TypingState extends State<Typing> with SingleTickerProviderStateMixin {
                 width: 8,
                 height: 8,
                 margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                     color: C.primary, shape: BoxShape.circle),
               ),
             ),

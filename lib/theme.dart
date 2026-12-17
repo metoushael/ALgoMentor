@@ -1,38 +1,95 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-// Couleurs et formes du design system fourni.
+/// Nom : (couleur d'accent, texte posé dessus, variante foncée).
+const accents = {
+  'Ambre': (Color(0xFFF7B731), Color(0xFF271900), Color(0xFF7C5800)),
+  'Violet': (Color(0xFF8A3FFC), Colors.white, Color(0xFF6929C4)),
+  'Olive': (Color(0xFF7B8F2C), Colors.white, Color(0xFF546500)),
+  'Terre cuite': (Color(0xFF9C5B44), Colors.white, Color(0xFF84523E)),
+  'Bleu': (Color(0xFF2F6FDB), Colors.white, Color(0xFF1D4FA8)),
+};
+
+class Prefs {
+  const Prefs(
+      {this.mode = 'Système',
+      this.accent = 'Ambre',
+      this.scale = 1,
+      this.rate = 0.5});
+  final String mode, accent;
+  final double scale, rate;
+
+  Prefs copy({String? mode, String? accent, double? scale, double? rate}) =>
+      Prefs(
+          mode: mode ?? this.mode,
+          accent: accent ?? this.accent,
+          scale: scale ?? this.scale,
+          rate: rate ?? this.rate);
+
+  static Future<Prefs> load() async {
+    final p = await SharedPreferences.getInstance();
+    final accent = p.getString('accent') ?? 'Ambre';
+    return Prefs(
+        mode: p.getString('mode') ?? 'Système',
+        accent: accents.containsKey(accent) ? accent : 'Ambre',
+        scale: p.getDouble('scale') ?? 1,
+        rate: p.getDouble('rate') ?? 0.5);
+  }
+
+  Future<void> save() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('mode', mode);
+    await p.setString('accent', accent);
+    await p.setDouble('scale', scale);
+    await p.setDouble('rate', rate);
+  }
+}
+
+final prefs = ValueNotifier(const Prefs());
+
+/// Couleurs du design system, en clair et en sombre.
 class C {
-  static const primary = Color(0xFF7C5800);
-  static const amber = Color(0xFFF7B731);
-  static const onAmber = Color(0xFF271900);
-  static const bg = Color(0xFFF6F4EF);
-  static const card = Colors.white;
-  static const container = Color(0xFFEFECE4);
-  static const text = Color(0xFF1F1B14);
-  static const text2 = Color(0xFF504534);
-  static const outline = Color(0xFFD4C4AE);
-  static const blush = Color(0xFFF8E1E4);
-  static const lavender = Color(0xFFE5DDF9);
-  static const sand = Color(0xFFDDD3C6);
-  static const olive = Color(0xFFD6ED7E);
-  static const errorBox = Color(0xFFFFDAD6);
+  static bool dark = false;
+  static (Color, Color, Color) get _a => accents[prefs.value.accent]!;
+  static Color get amber => _a.$1;
+  static Color get onAmber => _a.$2;
+  static Color get primary => dark ? _a.$1 : _a.$3;
+  static Color get bg => dark ? const Color(0xFF16140F) : const Color(0xFFF6F4EF);
+  static Color get card => dark ? const Color(0xFF232019) : Colors.white;
+  static Color get container =>
+      dark ? const Color(0xFF322E24) : const Color(0xFFEFECE4);
+  static Color get text =>
+      dark ? const Color(0xFFF2EEE4) : const Color(0xFF1F1B14);
+  static Color get text2 =>
+      dark ? const Color(0xFFCFC6B4) : const Color(0xFF504534);
+  static Color get outline =>
+      dark ? const Color(0xFF524A3B) : const Color(0xFFD4C4AE);
+  static Color get errorBox =>
+      dark ? const Color(0xFF5C1D18) : const Color(0xFFFFDAD6);
 }
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: C.amber).copyWith(
+  final brightness = C.dark ? Brightness.dark : Brightness.light;
+  final scheme =
+      ColorScheme.fromSeed(seedColor: C.amber, brightness: brightness).copyWith(
     primary: C.primary,
-    onPrimary: Colors.white,
+    onPrimary: C.dark ? C.onAmber : Colors.white,
     primaryContainer: C.amber,
     onPrimaryContainer: C.onAmber,
     surface: C.bg,
     onSurface: C.text,
     outlineVariant: C.outline,
   );
-  final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+  final base = ThemeData(
+      useMaterial3: true, brightness: brightness, colorScheme: scheme);
   final body = GoogleFonts.plusJakartaSansTextTheme(base.textTheme)
       .apply(bodyColor: C.text, displayColor: C.text);
   final title = GoogleFonts.rubik(fontWeight: FontWeight.w600, color: C.text);
+  final border = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: BorderSide(color: C.outline),
+  );
   return base.copyWith(
     scaffoldBackgroundColor: C.bg,
     textTheme: body.copyWith(
@@ -41,6 +98,7 @@ ThemeData buildTheme() {
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: C.bg,
+      foregroundColor: C.text,
       scrolledUnderElevation: 0,
       titleTextStyle: title.copyWith(fontSize: 22),
     ),
@@ -55,14 +113,8 @@ ThemeData buildTheme() {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: C.card,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: C.outline),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: C.outline),
-      ),
+      border: border,
+      enabledBorder: border,
     ),
   );
 }
