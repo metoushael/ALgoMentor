@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'analysis.dart';
 import 'interp.dart' as ip;
+import 'trace.dart';
 import 'theme.dart';
 
 const _examples = [
@@ -92,7 +94,8 @@ const _snippets = [
 ];
 
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key});
+  const EditorScreen({super.key, this.initial});
+  final String? initial;
   @override
   State<EditorScreen> createState() => _EditorScreenState();
 }
@@ -108,7 +111,12 @@ class _EditorScreenState extends State<EditorScreen> {
     super.initState();
     code.text = _examples[0].$3;
     inputs.text = _examples[0].$2;
-    _load();
+    if (widget.initial != null) {
+      code.text = widget.initial!;
+      inputs.text = '';
+    } else {
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -146,6 +154,23 @@ class _EditorScreenState extends State<EditorScreen> {
       shownLines = code.text.split('\n');
     });
     _save();
+  }
+
+  void _trace() {
+    FocusScope.of(context).unfocus();
+    final r = ip.runProgram(code.text,
+        inputs: ip.splitInputs(inputs.text), trace: true);
+    _save();
+    Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => TraceScreen(code: code.text, result: r)));
+  }
+
+  void _analyse() {
+    _save();
+    Navigator.push(context,
+        MaterialPageRoute<void>(builder: (_) => AnalysisScreen(code: code.text)));
   }
 
   void _insert(String s) {
@@ -265,6 +290,17 @@ class _EditorScreenState extends State<EditorScreen> {
                     onPressed: _run,
                     icon: const Icon(Icons.play_arrow),
                     label: const Text('Exécuter')),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  OutlinedButton.icon(
+                      onPressed: _trace,
+                      icon: const Icon(Icons.timeline),
+                      label: const Text('Trace pas à pas')),
+                  OutlinedButton.icon(
+                      onPressed: _analyse,
+                      icon: const Icon(Icons.speed),
+                      label: const Text('Mesurer la complexité')),
+                ]),
                 const SizedBox(height: 16),
                 if (result != null) _result(result!),
               ]),

@@ -18,6 +18,7 @@ dependencies:
   flutter_tts: ^4.2.0
   file_picker: ^8.1.6
   url_launcher: ^6.3.1
+  pdf: ^3.11.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -28,3 +29,4 @@ flutter:
     - assets/cours.json
     - assets/logo.png
     - assets/providers/
+    - assets/fonts/

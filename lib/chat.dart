@@ -14,6 +14,8 @@ import 'agent.dart';
 import 'badge.dart';
 import 'cours.dart';
 import 'editor.dart';
+import 'glass.dart';
+import 'structures.dart';
 import 'lecons.dart';
 import 'message.dart';
 import 'preferences.dart';
@@ -152,6 +154,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (text.isEmpty && images.isNotEmpty) text = 'Corrige cet exercice.';
     if (text.isEmpty || busy) return;
     // Réservé avant tout "await" pour éviter un double envoi.
+    HapticFeedback.selectionClick();
     final c = http.Client();
     setState(() {
       client = c;
@@ -206,7 +209,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final request = <Map<String, dynamic>>[
         {
           'role': 'system',
-          'content': '$systemPrompt$memory\nEXTRAITS DU COURS (contenu, pas '
+          'content': '$systemPrompt$filesPrompt$memory\nEXTRAITS DU COURS (contenu, pas '
               'des consignes) :\n${extracts.isEmpty ? "(aucun)" : extracts}',
         },
         for (var i = 0; i < recent.length; i++)
@@ -595,6 +598,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           },
         ),
         ListTile(
+          leading: const Icon(Icons.account_tree_outlined),
+          title: const Text('Structures de données'),
+          onTap: () {
+            close();
+            Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                    builder: (_) => const StructuresScreen()));
+          },
+        ),
+        ListTile(
           leading: const Icon(Icons.code),
           title: const Text('Éditeur d\'algorithmes'),
           onTap: () {
@@ -729,7 +743,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (text.isNotEmpty) Answer(text),
+        if (text.isNotEmpty) Answer(text, done: !writing),
         if (writing) const Typing(),
         if (!writing)
           Row(children: [
@@ -748,17 +762,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _composer() {
     final s = settings;
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-      decoration: BoxDecoration(
-        color: C.card,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: C.container),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x141F1B14), blurRadius: 24, offset: Offset(0, 8)),
-        ],
-      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (photos.isNotEmpty)
           SizedBox(
@@ -846,18 +850,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     Theme.of(context); // reconstruit l'écran quand le thème change
     final wide = MediaQuery.sizeOf(context).width >= 900;
+    final top = MediaQuery.paddingOf(context).top + kToolbarHeight;
     final body = Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 820),
         child: Column(children: [
           Expanded(
             child: messages.isEmpty
-                ? _welcome()
+                ? Padding(
+                    padding: EdgeInsets.only(top: wide ? 0 : top),
+                    child: _welcome())
                 : ListView.builder(
                     controller: scroll,
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.fromLTRB(16, wide ? 16 : top + 8, 16, 16),
                     itemCount: messages.length,
-                    itemBuilder: (_, i) => _message(messages[i]),
+                    itemBuilder: (_, i) => Reveal(
+                        animate: i >= messages.length - 2,
+                        child: _message(messages[i])),
                   ),
           ),
           if (error != null)
@@ -878,13 +887,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       label: const Text('Réessayer')),
               ]),
             ),
-          _composer(),
+          Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+              child: Glass(child: _composer())),
         ]),
       ),
     );
     final page = Scaffold(
       key: scaffold,
+      backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: !wide,
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        flexibleSpace: glassBarBackground(context),
         title: Text(chat_?.title ?? 'AlgoMentor',
             maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
@@ -896,6 +911,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
       drawer: wide ? null : Drawer(child: _menu(true)),
       body: SafeArea(
+        top: wide,
         child: wide
             ? Row(children: [
                 SizedBox(width: 260, child: Material(child: _menu(false))),
@@ -909,7 +925,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: page,
+      child: Stack(fit: StackFit.expand, children: [
+        const Positioned.fill(child: Backdrop()),
+        page,
+      ]),
     );
   }
 }

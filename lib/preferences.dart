@@ -70,6 +70,21 @@ class PreferencesScreen extends StatelessWidget {
                         selected: p.accent == a.key,
                         onSelected: (_) => _set(p.copy(accent: a.key))),
                 ]),
+                _title('Effets visuels'),
+                Wrap(spacing: 8, children: [
+                  for (final m in ['Complets', 'Légers', 'Aucun'])
+                    ChoiceChip(
+                        label: Text(m),
+                        selected: p.effects == m,
+                        onSelected: (_) => _set(p.copy(effects: m))),
+                ]),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                      'Complets : flou et fond animé. Légers : fond animé. '
+                      'Aucun : économise la batterie.',
+                      style: TextStyle(color: C.text2, fontSize: 13)),
+                ),
                 _title('Taille du texte'),
                 Slider(
                     value: p.scale,

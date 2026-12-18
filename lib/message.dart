@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 
+import 'files.dart';
 import 'theme.dart';
 
 /// Découpe une réponse en texte et blocs de code (même non terminés).
@@ -70,15 +71,18 @@ void copy(BuildContext context, String text) {
 }
 
 class Answer extends StatelessWidget {
-  const Answer(this.text, {super.key});
+  const Answer(this.text, {super.key, this.done = true});
   final String text;
+  final bool done;
 
   @override
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final b in splitBlocks(text))
-            if (b.code)
+            if (b.code && isFileBlock(b.lang))
+              FileCard(lang: b.lang, content: b.text, done: done)
+            else if (b.code)
               _code(context, b.lang, b.text)
             else
               for (final s in splitTables(b.text))

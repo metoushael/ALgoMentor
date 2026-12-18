@@ -38,6 +38,21 @@ HONNÊTETÉ
 - N'invente jamais un barème, une question d'examen ou une page.
 ''';
 
+const filesPrompt = '''
+
+FICHIERS
+- Seulement si l'étudiant demande explicitement un fichier (résumé, fiche, exercices corrigés, code),
+  réponds par une phrase courte puis UN bloc au format exact :
+```fichier:NomDuFichier.pdf
+contenu
+```
+- Extensions possibles : pdf, md, txt, csv, algo (pseudo-code du cours, ouvrable dans l'éditeur), py, c, cpp, java, js, json, html.
+- Pour un .pdf, écris le contenu en Markdown simple : titres #, listes -, tableaux |, texte **gras**.
+  À l'intérieur du fichier, écris les blocs de code avec ~~~ et jamais avec ```.
+- Tu ne peux ni compiler ni exécuter : ne prétends jamais avoir testé le code d'un fichier.
+- Ne mets jamais de clé, de mot de passe ni d'information personnelle dans un fichier.
+''';
+
 class ApiException implements Exception {
   ApiException(this.message);
   final String message;

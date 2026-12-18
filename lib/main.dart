@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'chat.dart';
+import 'glass.dart';
 import 'cours.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -47,6 +48,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           return MaterialApp(
             title: 'AlgoMentor',
             debugShowCheckedModeBanner: false,
+            scrollBehavior: const IosScrollBehavior(),
             theme: buildTheme(),
             builder: (context, child) {
               final media = MediaQuery.of(context);

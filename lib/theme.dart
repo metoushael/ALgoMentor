@@ -16,12 +16,19 @@ class Prefs {
       {this.mode = 'Système',
       this.accent = 'Ambre',
       this.scale = 1,
-      this.rate = 0.5});
-  final String mode, accent;
+      this.rate = 0.5,
+      this.effects = 'Complets'});
+  final String mode, accent, effects;
   final double scale, rate;
 
-  Prefs copy({String? mode, String? accent, double? scale, double? rate}) =>
+  Prefs copy(
+          {String? mode,
+          String? accent,
+          double? scale,
+          double? rate,
+          String? effects}) =>
       Prefs(
+          effects: effects ?? this.effects,
           mode: mode ?? this.mode,
           accent: accent ?? this.accent,
           scale: scale ?? this.scale,
@@ -34,7 +41,8 @@ class Prefs {
         mode: p.getString('mode') ?? 'Système',
         accent: accents.containsKey(accent) ? accent : 'Ambre',
         scale: p.getDouble('scale') ?? 1,
-        rate: p.getDouble('rate') ?? 0.5);
+        rate: p.getDouble('rate') ?? 0.5,
+        effects: p.getString('effects') ?? 'Complets');
   }
 
   Future<void> save() async {
@@ -43,6 +51,7 @@ class Prefs {
     await p.setString('accent', accent);
     await p.setDouble('scale', scale);
     await p.setDouble('rate', rate);
+    await p.setString('effects', effects);
   }
 }
 
@@ -92,6 +101,13 @@ ThemeData buildTheme() {
   );
   return base.copyWith(
     scaffoldBackgroundColor: C.bg,
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+    }),
     textTheme: body.copyWith(
       headlineMedium: title.copyWith(fontSize: 28),
       titleLarge: title.copyWith(fontSize: 22),

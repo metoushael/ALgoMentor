@@ -1,0 +1,2 @@
+Polices DejaVu : licence libre (Bitstream Vera / Arev), utilisation et redistribution autorisées.
+https://dejavu-fonts.github.io/License.html
