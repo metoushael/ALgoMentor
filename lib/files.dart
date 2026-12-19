@@ -27,7 +27,10 @@ String safeName(String raw) {
       .replaceAll(RegExp(r'[^\p{L}\p{N} ._-]', unicode: true), '')
       .replaceAll(RegExp(r'\.{2,}'), '.')
       .trim();
-  if (n.isEmpty || n.startsWith('.')) n = 'fichier$n';
+  while (n.startsWith('.')) {
+    n = n.substring(1).trim();
+  }
+  if (n.isEmpty) n = 'fichier';
   if (!n.contains('.')) n = '$n.txt';
   final dot = n.lastIndexOf('.');
   var base = n.substring(0, dot);

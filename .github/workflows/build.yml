@@ -11,30 +11,29 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: '3.35.7'
+  FLUTTER_VERSION: '3.50.3'
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - name: Tests (n'empêchent pas la compilation)
+      - name: Tests
         run: flutter test
-        continue-on-error: true
 
   android:
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -77,7 +76,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -88,6 +87,13 @@ jobs:
           flutter create --platforms=windows --org cd.perso --project-name algomentor .
           sed -i 's/L"algomentor"/L"AlgoMentor"/' windows/runner/main.cpp
           cp branding/windows/app_icon.ico windows/runner/resources/app_icon.ico
+      - name: Diagnostic chaîne d'outils (visible dans le log si ça casse)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property displayName
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationVersion
+          flutter doctor -v
       - run: flutter pub get
       - run: flutter build windows --release
       - name: Préparer le dossier portable
